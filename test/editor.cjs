@@ -3,11 +3,28 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
+const { setTimeout: delay } = require('node:timers/promises');
+
+async function waitForSaveParticipants(root) {
+  const probeFile = path.join(root, 'save-readiness.txt');
+  await fs.writeFile(probeFile, 'starting\n');
+  const probe = await vscode.workspace.openTextDocument(vscode.Uri.file(probeFile));
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    const edit = new vscode.WorkspaceEdit();
+    edit.replace(probe.uri, new vscode.Range(probe.positionAt(0), probe.positionAt(probe.getText().length)), `ready ${attempt}   \n`);
+    assert.ok(await vscode.workspace.applyEdit(edit));
+    assert.ok(await probe.save());
+    if (await fs.readFile(probeFile, 'utf8') === `ready ${attempt}\n`) return;
+    await delay(250);
+  }
+  assert.fail('VS Code save participants did not start');
+}
 
 exports.run = async () => {
   const [first, second] = vscode.workspace.workspaceFolders;
   const cli = path.resolve(__dirname, '../resources/bin', process.platform === 'win32' ? 'tift.exe' : 'tift');
   const root = first.uri.fsPath;
+  await waitForSaveParticipants(root);
   const file = path.join(root, 'chapter.tex');
   const command = (args, input) => execFileSync(cli, args, { input, cwd: root, encoding: 'utf8' });
   const direct = (name, text, args = []) => command([...args, '-', '--stdin-filename', name], text);

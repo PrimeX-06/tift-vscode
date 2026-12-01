@@ -21,6 +21,7 @@ async function main() {
     const workspace = path.join(temporary, 'projects.code-workspace');
     await fs.writeFile(workspace, JSON.stringify({ folders: folders.map(name => ({ path: name })), settings: {
       '[latex]': { 'editor.defaultFormatter': 'primex06.tift-vscode', 'editor.formatOnSave': true, 'editor.formatOnSaveMode': 'file' },
+      '[plaintext]': { 'files.trimTrailingWhitespace': true },
       'tift.format.wrapComments': true,
       'files.autoSave': 'off', 'editor.tabSize': 8,
     } }));
