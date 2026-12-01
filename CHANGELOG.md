@@ -1,0 +1,12 @@
+# Changelog
+
+## 0.1.0
+
+- Prefer a pre-installed `tift` from `PATH` when `tift.executablePath` is empty, while retaining the bundled runtime as a fallback.
+- Keep formatter errors, cache cleanup, and context warnings in the temporary status bar item instead of notification popups.
+- Add native LaTeX and BibTeX document and selection formatting.
+- Bundle tift 0.2.4 per platform and verify its release checksum before packaging.
+- Add a tift icon and common formatter preferences that respect project and global TOML settings.
+- Show the effective configuration and check the current buffer or workspace without modifying files.
+- Show short green formatting timings and link errors to the Tift output channel.
+- Add a command to clear inactive formatting-cache entries.

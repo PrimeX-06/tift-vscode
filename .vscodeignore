@@ -1,0 +1,12 @@
+.github/**
+scripts/**
+src/**
+test/**
+node_modules/**
+.gitignore
+tsconfig.json
+package-lock.json
+*.tsbuildinfo
+.vscode-test/**
+*.vsix
+out/**

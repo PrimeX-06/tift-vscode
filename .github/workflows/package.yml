@@ -1,0 +1,86 @@
+name: Test and package
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-2022, target: win32-x64 }
+          - { os: ubuntu-24.04, target: linux-x64 }
+          - { os: macos-15-intel, target: darwin-x64 }
+          - { os: macos-15, target: darwin-arm64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: node scripts/bundle-tift.mjs --target ${{ matrix.target }}
+      - run: npm test
+      - shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == Linux ]]; then xvfb-run -a node scripts/editor-test.cjs; else node scripts/editor-test.cjs; fi
+      - shell: bash
+        run: npx --no-install vsce package --no-dependencies --target ${{ matrix.target }} --out tift-${{ matrix.target }}.vsix
+      - run: python scripts/verify-package.py tift-${{ matrix.target }}.vsix ${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vsix-${{ matrix.target }}
+          path: tift-${{ matrix.target }}.vsix
+          if-no-files-found: error
+  release:
+    needs: package
+    if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v4
+        with: { pattern: 'vsix-*', path: packages, merge-multiple: true }
+      - name: Attach verified packages to the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          test "$GITHUB_REF_NAME" = "v$version"
+          set -- packages/*.vsix
+          test "$#" = 4
+          (cd packages && sha256sum *.vsix > SHA256SUMS)
+          awk -v heading="## $version" '$0 == heading { active = 1; next } /^## / && active { exit } active' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md"
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$@" packages/SHA256SUMS --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$@" packages/SHA256SUMS --verify-tag --title "tift for VS Code $version" --notes-file "$RUNNER_TEMP/notes.md"
+          fi
+  publish:
+    needs: release
+    runs-on: ubuntu-24.04
+    environment: marketplace
+    env:
+      VSCE_PAT: ${{ secrets.VSCE_PAT }}
+    steps:
+      - uses: actions/checkout@v4
+        if: env.VSCE_PAT != ''
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        if: env.VSCE_PAT != ''
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+        if: env.VSCE_PAT != ''
+      - uses: actions/download-artifact@v4
+        if: env.VSCE_PAT != ''
+        with: { pattern: 'vsix-*', path: packages, merge-multiple: true }
+      - name: Publish verified packages under one listing
+        if: env.VSCE_PAT != ''
+        run: |
+          test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+          set -- packages/*.vsix
+          test "$#" = 4
+          npx --no-install vsce publish --packagePath "$@"
