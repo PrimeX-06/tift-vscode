@@ -37,7 +37,7 @@ exports.run = async () => {
   await fs.writeFile(path.join(root, 'main.tex'), '\\documentclass{article}\n\\newenvironment{questions}{\\begin{enumerate}}{\\end{enumerate}}\n\\begin{document}\n\\input{chapter}\n\\end{document}\n');
   const source = '% !TEX root = main.tex\n\\begin{questions}\n\\item 中文😀\ncontinuation\n\\end{questions}\n';
   const document = await vscode.workspace.openTextDocument(vscode.Uri.file(file));
-  let editor = await vscode.window.showTextDocument(document);
+  const editor = await vscode.window.showTextDocument(document);
   await editor.edit(builder => builder.replace(new vscode.Range(document.positionAt(0), document.positionAt(seed.length)), source));
   await vscode.commands.executeCommand('tift.checkCurrentDocument');
   assert.equal(document.getText(), source);
@@ -50,11 +50,15 @@ exports.run = async () => {
   assert.match(effectiveConfiguration, /columns = 64/, 'global tift.toml fills a project-unset preference');
   assert.match(effectiveConfiguration, /width = 3/, 'the project file override takes precedence');
   assert.match(effectiveConfiguration, /wrap = true/, 'workspace extension settings override user settings');
-  editor = await vscode.window.showTextDocument(document);
-  await vscode.commands.executeCommand('workbench.action.files.save');
+  await vscode.window.showTextDocument(document);
+  const saveSettings = vscode.workspace.getConfiguration('editor', document);
+  assert.equal(saveSettings.get('formatOnSave'), true);
+  assert.equal(saveSettings.get('defaultFormatter'), extension.id);
+  assert.ok(document.isDirty, 'selection formatting leaves the document unsaved');
+  assert.ok(await document.save(), 'the LaTeX document saves successfully');
   const expected = direct(file, source);
+  assert.equal(await fs.readFile(file, 'utf8'), expected, 'format on save writes the full CLI output');
   assert.equal(document.getText(), expected);
-  assert.equal(await fs.readFile(file, 'utf8'), expected);
   const secondFile = path.join(second.uri.fsPath, 'refs.bib');
   const bib = '@article{k,title={Title},year={2024}}\n';
   await fs.writeFile(secondFile, bib);
