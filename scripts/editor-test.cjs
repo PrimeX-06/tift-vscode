@@ -20,7 +20,7 @@ async function main() {
     await fs.writeFile(path.join(globalConfig, 'tift.toml'), '[indent]\nwidth = 2\n[wrap]\ncolumns = 64\n');
     const workspace = path.join(temporary, 'projects.code-workspace');
     await fs.writeFile(workspace, JSON.stringify({ folders: folders.map(name => ({ path: name })), settings: {
-      '[latex]': { 'editor.defaultFormatter': 'primex06.tift-vscode', 'editor.formatOnSave': true },
+      '[latex]': { 'editor.defaultFormatter': 'primex06.tift-vscode', 'editor.formatOnSave': true, 'editor.formatOnSaveMode': 'file' },
       'tift.format.wrapComments': true,
       'files.autoSave': 'off', 'editor.tabSize': 8,
     } }));
@@ -32,6 +32,13 @@ async function main() {
       launchArgs: [workspace, '--disable-extensions', '--disable-gpu', '--disable-workspace-trust', '--skip-welcome', '--skip-release-notes', `--extensions-dir=${path.join(temporary, 'extensions')}`, `--user-data-dir=${profile}`],
       extensionTestsEnv: { TIFT_TEST_ROOT: temporary, TIFT_CONFIG_HOME: globalConfig, TIFT_CACHE_HOME: path.join(temporary, 'cache') },
     });
+  } catch (error) {
+    const logDirectory = path.join(temporary, 'profile', 'logs');
+    const logs = await fs.readdir(logDirectory, { recursive: true }).catch(() => []);
+    for (const log of logs.filter(name => /(?:^|[-/\\])Tift\.log$/i.test(name))) {
+      console.error(await fs.readFile(path.join(logDirectory, log), 'utf8').catch(() => ''));
+    }
+    throw error;
   } finally {
     const candidate = await fs.realpath(temporary);
     if (path.dirname(candidate) !== parent || !path.basename(candidate).startsWith('tift-editor-')) throw new Error('Unexpected test directory');
