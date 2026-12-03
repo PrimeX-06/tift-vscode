@@ -13,6 +13,7 @@ async function main() {
     const profile = path.join(temporary, 'profile');
     await fs.mkdir(path.join(profile, 'User'), { recursive: true });
     await fs.writeFile(path.join(profile, 'User', 'settings.json'), JSON.stringify({
+      ...(process.env.TIFT_EXECUTABLE ? { 'tift.executablePath': process.env.TIFT_EXECUTABLE } : {}),
       'tift.format.wrapComments': false,
     }));
     const globalConfig = path.join(temporary, 'global-config');
@@ -20,7 +21,7 @@ async function main() {
     await fs.writeFile(path.join(globalConfig, 'tift.toml'), '[indent]\nwidth = 2\n[wrap]\ncolumns = 64\n');
     const workspace = path.join(temporary, 'projects.code-workspace');
     await fs.writeFile(workspace, JSON.stringify({ folders: folders.map(name => ({ path: name })), settings: {
-      '[latex]': { 'editor.defaultFormatter': 'primex06.tift-vscode', 'editor.formatOnSave': true, 'editor.formatOnSaveMode': 'file' },
+      '[latex]': { 'editor.defaultFormatter': 'PrimeX-06.tift-vscode', 'editor.formatOnSave': true, 'editor.formatOnSaveMode': 'file' },
       '[plaintext]': { 'files.trimTrailingWhitespace': true },
       'tift.format.wrapComments': true,
       'files.autoSave': 'off', 'editor.tabSize': 8,

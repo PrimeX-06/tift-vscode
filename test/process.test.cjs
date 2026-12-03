@@ -3,6 +3,14 @@ const assert = require('node:assert/strict');
 const process = require('node:process');
 const { runTift } = require('../out/process.js');
 
+test('limits current-document context to explicitly selected invocations', async () => {
+  for (const scoped of [true, false]) {
+    const result = await runTift(process.execPath, ['-p', 'process.env.TIFT_CHAPTER_CONTEXT'], '', process.cwd(), undefined, scoped);
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stdout.trim(), scoped ? '1' : '0');
+  }
+});
+
 test('captures stdin, UTF-8 stdout, stderr, exit code, and duration', async () => {
   const result = await runTift(process.execPath, ['-e', 'process.stdin.setEncoding("utf8");let s="";process.stdin.on("data",x=>s+=x);process.stdin.on("end",()=>{process.stdout.write(s);process.stderr.write("diagnostic")})'], 'λ input', process.cwd());
   assert.equal(result.exitCode, 0);

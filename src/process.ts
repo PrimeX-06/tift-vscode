@@ -22,6 +22,8 @@ export function runTift(
   input: string | Uint8Array,
   cwd: string,
   token?: CancellationTokenLike,
+  chapterContext = false,
+  editorEncoding?: string,
 ): Promise<ProcessResult> {
   const started = performance.now();
 
@@ -35,6 +37,7 @@ export function runTift(
 
     const child = spawn(executable, args, {
       cwd,
+      env: { ...process.env, TIFT_CHAPTER_CONTEXT: chapterContext ? "1" : "0", TIFT_EDITOR_ENCODING: editorEncoding },
       windowsHide: true,
       stdio: ["pipe", "pipe", "pipe"],
     });

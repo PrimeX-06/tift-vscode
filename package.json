@@ -2,8 +2,8 @@
   "name": "tift-vscode",
   "displayName": "tift",
   "description": "Native LaTeX, BibTeX, and TeX source formatting powered by tift.",
-  "version": "0.1.0",
-  "publisher": "primex06",
+  "version": "0.1.1",
+  "publisher": "PrimeX-06",
   "license": "MIT",
   "icon": "resources/tift-icon.png",
   "repository": {
@@ -81,6 +81,12 @@
           "default": true,
           "scope": "window",
           "description": "Show the duration of successful formatting in the status bar."
+        },
+        "tift.jumpToError": {
+          "type": "boolean",
+          "default": false,
+          "scope": "resource",
+          "description": "Move the cursor to the first located formatting error in the active document."
         },
         "tift.trace": {
           "type": "boolean",
@@ -182,7 +188,7 @@
       }
     }
   },
-  "tiftRuntimeVersion": "0.2.4",
+  "tiftRuntimeVersion": "0.2.5",
   "scripts": {
     "compile": "tsc -p . && npm run bundle:extension",
     "bundle:extension": "esbuild src/extension.ts --bundle --platform=node --target=node22 --format=cjs --external:vscode --outfile=dist/extension.js",

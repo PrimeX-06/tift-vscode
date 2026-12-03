@@ -41,15 +41,16 @@ function bufferLocation(document: vscode.TextDocument) {
 async function bufferCodec(document: vscode.TextDocument, source: string) {
   const encoding = document.encoding.toLowerCase();
   if (encoding === "utf8" || encoding === "utf8bom") {
-    return { input: "\uFEFF" + source, decode: async (bytes: Buffer) => {
-      if (!bytes.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf]))) throw new Error("Missing UTF-8 buffer marker; document unchanged.");
-      return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes.subarray(3));
+    const bom = encoding === "utf8bom";
+    return { encoding, input: bom ? "\uFEFF" + source : source, decode: async (bytes: Buffer) => {
+      if (bom && !bytes.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf]))) throw new Error("Missing UTF-8 BOM in formatter output.");
+      return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bom ? bytes.subarray(3) : bytes);
     } };
   }
   const options = { encoding };
   const input = await vscode.workspace.encode(source, options);
   if (await vscode.workspace.decode(input, options) !== source) throw new Error(`Cannot represent this buffer in ${encoding}; document unchanged.`);
-  return { input, decode: async (bytes: Buffer) => {
+  return { encoding, input, decode: async (bytes: Buffer) => {
     const text = await vscode.workspace.decode(bytes, options);
     if (!bytes.equals(await vscode.workspace.encode(text, options))) throw new Error(`Invalid ${encoding} formatter output; document unchanged.`);
     return text;
@@ -70,6 +71,29 @@ function formatPreferences(settings: vscode.WorkspaceConfiguration): EditorForma
     normalizeMathSpacing: settings.get("normalizeMathSpacing", true),
     finalNewline: settings.get("finalNewline", "always"),
   };
+}
+
+class TiftInvocationError extends Error {
+  constructor(message: string, readonly stderr: string) {
+    super(message);
+  }
+}
+
+async function errorOffset(stderr: string, filename: string, source: string, codec: Awaited<ReturnType<typeof bufferCodec>>): Promise<number | undefined> {
+  const prefix = `${filename}: error: `;
+  for (const line of stderr.split(/\r?\n/)) {
+    const match = line.startsWith(prefix)
+      ? / \[bytes (\d+)\.\.\d+\]$/.exec(line)
+      : /^error: stdin: invalid UTF-8 at byte (\d+);/.exec(line);
+    if (!match) continue;
+    const offset = Number(match[1]);
+    if (offset === 0) return 0;
+    const input = typeof codec.input === "string" ? Buffer.from(codec.input) : Buffer.from(codec.input.buffer, codec.input.byteOffset, codec.input.byteLength);
+    if (!Number.isSafeInteger(offset) || offset > input.length) return undefined;
+    const before = await codec.decode(input.subarray(0, offset)).catch(() => undefined);
+    if (before !== undefined && source.startsWith(before)) return before.length;
+  }
+  return undefined;
 }
 
 function byteCount(bytes: number): string {
@@ -206,6 +230,8 @@ export function activate(context: vscode.ExtensionContext): void {
     input: string | Uint8Array,
     check = false,
     token?: vscode.CancellationToken,
+    chapterContext = false,
+    editorEncoding?: string,
   ) {
     if (token?.isCancellationRequested) return undefined;
     const config = vscode.workspace.getConfiguration("tift", vscode.Uri.file(filename));
@@ -220,13 +246,13 @@ export function activate(context: vscode.ExtensionContext): void {
     }
     const runtime = await version;
     if (token?.isCancellationRequested) return undefined;
-    const result = await runTift(binary, args, input, cwd, token);
+    const result = await runTift(binary, args, input, cwd, token, chapterContext, editorEncoding);
     output.appendLine(`${action}: ${filename} | ${runtime} | ${binary} | ${result.durationMs.toFixed(3)} ms | ${result.cancelled ? "cancelled" : `exit ${result.exitCode ?? "unknown"}`}`);
     if (result.stderr.trim()) output.appendLine(result.stderr.trimEnd());
     if (check && result.stdout.trim()) output.appendLine(result.stdout.trimEnd());
     if (result.cancelled) return undefined;
     if (result.error || (result.exitCode !== 0 && !(check && result.exitCode === 1))) {
-      throw new Error(`${action}: ${result.error?.message || result.stderr.trim() || `exit ${result.exitCode}`}`);
+      throw new TiftInvocationError(`${action}: ${result.error?.message || result.stderr.trim() || `exit ${result.exitCode}`}`, result.stderr);
     }
     return result;
   }
@@ -243,6 +269,8 @@ export function activate(context: vscode.ExtensionContext): void {
     const started = performance.now();
     const revision = document.version;
     const source = document.getText();
+    const editor = vscode.window.activeTextEditor;
+    let codec: Awaited<ReturnType<typeof bufferCodec>> | undefined;
     const settings = vscode.workspace.getConfiguration("tift", vscode.Uri.file(location.filename));
     const preferences = formatPreferences(vscode.workspace.getConfiguration("tift.format", vscode.Uri.file(location.filename)));
     try {
@@ -260,8 +288,8 @@ export function activate(context: vscode.ExtensionContext): void {
           trace: settings.get("trace", false),
           configPath: temporary.path,
         });
-        const codec = await bufferCodec(document, source);
-        const result = await invoke("Format", location.filename, location.cwd, args, codec.input, false, token);
+        codec = await bufferCodec(document, source);
+        const result = await invoke("Format", location.filename, location.cwd, args, codec.input, false, token, true, codec.encoding);
         if (!result || token.isCancellationRequested || document.isClosed || document.version !== revision) return [];
         const formatted = await codec.decode(result.bytes);
         if (token.isCancellationRequested || document.isClosed || document.version !== revision) return [];
@@ -283,7 +311,16 @@ export function activate(context: vscode.ExtensionContext): void {
         await temporary.dispose();
       }
     } catch (error) {
-      if (!token.isCancellationRequested) failure(error);
+      if (token.isCancellationRequested) return [];
+      failure(error);
+      if (settings.get("jumpToError", false) && error instanceof TiftInvocationError && codec && editor?.document === document) {
+        const offset = await errorOffset(error.stderr, location.filename, source, codec);
+        if (offset !== undefined && !token.isCancellationRequested && !document.isClosed && document.version === revision && vscode.window.activeTextEditor === editor) {
+          const position = document.positionAt(offset);
+          editor.selection = new vscode.Selection(position, position);
+          editor.revealRange(editor.selection, vscode.TextEditorRevealType.InCenterIfOutsideViewport);
+        }
+      }
       return [];
     }
   }
@@ -313,7 +350,7 @@ export function activate(context: vscode.ExtensionContext): void {
           try {
             const codec = await bufferCodec(document, document.getText());
             const result = await invoke("Check buffer", location.filename, location.cwd,
-              buildStdinArguments(location.filename, { check: true, trace: settings.get("trace", false), configPath: temporary.path }), codec.input, true);
+              buildStdinArguments(location.filename, { check: true, trace: settings.get("trace", false), configPath: temporary.path }), codec.input, true, undefined, true, codec.encoding);
             if (result && !document.isClosed && document.version === revision) {
               const message = `${path.basename(location.filename)}: ${result.exitCode === 1 ? "formatting changes needed" : "already formatted"}.`;
               output.appendLine(message);
@@ -364,7 +401,7 @@ export function activate(context: vscode.ExtensionContext): void {
           try {
             const codec = await bufferCodec(document, document.getText());
             const result = await invoke("Check workspace buffer", location.filename, location.cwd,
-              buildStdinArguments(location.filename, { check: true, trace: settings.get("trace", false), configPath: temporary.path }), codec.input, true, token);
+              buildStdinArguments(location.filename, { check: true, trace: settings.get("trace", false), configPath: temporary.path }), codec.input, true, token, false, codec.encoding);
             if (!result) continue;
             summary.checked += 1;
             if (result.exitCode === 1) summary.changed += 1;

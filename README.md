@@ -1,8 +1,14 @@
 # tift for Visual Studio Code
 
-Native LaTeX and BibTeX formatting with tift. The first release bundles tift 0.2.4 for Windows x64, Linux x64 (glibc), macOS Intel, and Apple Silicon. It requires VS Code 1.110 or later and works alongside LaTeX Workshop.
+[![VS Code Marketplace](https://img.shields.io/badge/VS%20Code-Marketplace-007ACC)](https://marketplace.visualstudio.com/items?itemName=PrimeX-06.tift-vscode)
 
-Download the VSIX for your platform from [GitHub Releases](https://github.com/PrimeX-06/tift-vscode/releases/latest) and run **Extensions: Install from VSIX…**. Open a `.tex` or `.bib` file, run **Format Document With… → Configure Default Formatter**, and select **tift**. To format on save, enable `editor.formatOnSave` for `[latex]` or `[bibtex]`.
+Native LaTeX and BibTeX formatting powered by [tift](https://github.com/PrimeX-06/tift). Version 0.1.1 bundles tift 0.2.5 for Windows x64, Linux x64 (glibc), macOS Intel, and Apple Silicon. It requires VS Code 1.110 or later and works alongside LaTeX Workshop.
+
+[tift CLI and source](https://github.com/PrimeX-06/tift) · [Online playground](https://primex-06.github.io/tift/#playground) · [Configuration guide](https://github.com/PrimeX-06/tift/wiki/Configuration)
+
+Install from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=PrimeX-06.tift-vscode) or search for `@id:PrimeX-06.tift-vscode` in the Extensions view. Open a `.tex` or `.bib` file, run **Format Document With… → Configure Default Formatter**, and select **tift**. To format on save, enable `editor.formatOnSave` for `[latex]` or `[bibtex]`.
+
+For offline installation, download the VSIX for your platform from [GitHub Releases](https://github.com/PrimeX-06/tift-vscode/releases/latest) and run **Extensions: Install from VSIX…**.
 
 Use **Format Selection** to format selected lines in the context of the whole document. **Tift: Show Effective Configuration** displays the configuration sources and overrides for the active file. **Tift: Check Current Document** checks unsaved edits; **Tift: Check Workspace Formatting** checks saved buffers with their individual settings without changing files. **Tift: Clear Formatting Cache** removes inactive cached results while retaining active entries.
 
@@ -15,6 +21,7 @@ Named files use their real path for `tift.toml`, filename overrides and `% !TEX 
 | `tift.executablePath` | Empty | Absolute path to a custom executable. Empty uses the pre-installed `tift` from `PATH`, then the bundled runtime. |
 | `tift.showFormatTime` | `true` | Show successful formatting time briefly as green `tift 24 ms`; errors and cache results use the status bar and open the Tift output on click. |
 | `tift.trace` | `false` | Pass `--trace` and record formatting stages in the Tift output channel. |
+| `tift.jumpToError` | `false` | Move the cursor to the first formatting error with a reported position in the active document. |
 | `tift.format.indentStyle`, `tift.format.indentWidth` | `spaces`, `2` | Fallback indentation preferences. |
 | `tift.format.wrapMode`, `tift.format.wrapColumns` | `preserve`, `88` | Fallback prose line wrapping preferences. |
 | `tift.format.alignTables` | `true` | Fallback table and aligned-equation alignment. |
@@ -31,4 +38,4 @@ LaTeX Workshop can remain installed for compiling and previewing documents. Its 
 
 With Node.js 24 and curl installed, run `npm ci` and `node scripts/bundle-tift.mjs --target <platform>` on the matching host. Targets are `win32-x64`, `linux-x64`, `darwin-x64`, and `darwin-arm64`. Run `npm test` for the formatter bridge and `node scripts/editor-test.cjs` for VS Code integration (use `xvfb-run -a` on headless Linux). Package with `npx vsce package --no-dependencies --target <platform>`.
 
-The `v*` release workflow builds four platform-qualified VSIX packages and attaches them to the GitHub release. It also publishes them to the Visual Studio Marketplace when the `marketplace` environment has a `VSCE_PAT` secret for the manifest's publisher.
+The `v*` release workflow builds four platform-qualified VSIX packages and attaches them to the GitHub release. Marketplace releases are uploaded through the [publisher portal](https://marketplace.visualstudio.com/manage/publishers/primex-06).

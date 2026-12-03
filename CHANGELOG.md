@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1
+
+- Format and check unsaved chapters with tift 0.2.5. The editor's encoding is used when the file and project supply none.
+- Enable `tift.jumpToError` to move the cursor to the first located formatting error.
+
 ## 0.1.0
 
 - Prefer a pre-installed `tift` from `PATH` when `tift.executablePath` is empty, while retaining the bundled runtime as a fallback.

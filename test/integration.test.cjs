@@ -8,6 +8,28 @@ const { spawnSync } = require('node:child_process');
 const binary = process.env.TIFT_EXECUTABLE || path.resolve('resources/bin', process.platform === 'win32' ? 'tift.exe' : 'tift');
 const run = (args, cwd, input = '') => spawnSync(binary, args, { cwd, input, encoding: 'utf8', windowsHide: true });
 
+test('uses the editor codec after magic comments and project encodings', async () => {
+  const directory = await mkdtemp(path.join(process.env.TIFT_TEST_TEMP || os.tmpdir(), 'tift-editor-codec-'));
+  try {
+    for (const [project, comment, editor, expected] of [
+      ['', '', 'windows1252', 'windows-1252'],
+      ['GBK', '', 'windows1252', 'GBK'],
+      ['GBK', '% !TeX encoding = windows-1251\n', 'windows1252', 'windows-1251'],
+    ]) {
+      await writeFile(path.join(directory, 'tift.toml'), project ? `[project]\nencoding="${project}"\n` : '');
+      const input = Buffer.from(`${comment}\\begin{quote}\nbody\n\\end{quote}\n`);
+      const result = spawnSync(binary, ['--trace', '--stdin-filename', 'paper.tex', '-'], {
+        cwd: directory, input, env: { ...process.env, TIFT_EDITOR_ENCODING: editor }, windowsHide: true,
+      });
+      assert.equal(result.status, 0, result.stderr.toString());
+      assert.ok(result.stderr.toString().includes(`input encoding: ${expected}`), result.stderr.toString());
+      assert.equal(result.stdout.toString(), input.toString().replace('body', '  body'));
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test('real CLI uses stdin identity, project overrides, selections, and read-only checks', async () => {
   const parent = await require('node:fs/promises').realpath(process.env.TIFT_TEST_TEMP || os.tmpdir());
   const directory = await mkdtemp(path.join(parent, 'tift-vscode-'));

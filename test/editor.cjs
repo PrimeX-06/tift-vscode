@@ -22,7 +22,7 @@ async function waitForSaveParticipants(root) {
 
 exports.run = async () => {
   const [first, second] = vscode.workspace.workspaceFolders;
-  const cli = path.resolve(__dirname, '../resources/bin', process.platform === 'win32' ? 'tift.exe' : 'tift');
+  const cli = process.env.TIFT_EXECUTABLE || path.resolve(__dirname, '../resources/bin', process.platform === 'win32' ? 'tift.exe' : 'tift');
   const root = first.uri.fsPath;
   await waitForSaveParticipants(root);
   const file = path.join(root, 'chapter.tex');
@@ -33,7 +33,7 @@ exports.run = async () => {
   await fs.writeFile(path.join(root, 'base.toml'), '[indent]\nwidth = 6\n');
   await fs.writeFile(path.join(root, 'tift.toml'), 'extend = "base.toml"\n[[overrides]]\nfiles = ["chapter.tex"]\n[overrides.indent]\nwidth = 3\n');
   await fs.writeFile(path.join(second.uri.fsPath, 'tift.toml'), '[indent]\nwidth = 2\n');
-  const extension = vscode.extensions.getExtension('primex06.tift-vscode');
+  const extension = vscode.extensions.getExtension('PrimeX-06.tift-vscode');
   await extension.activate();
   const options = { tabSize: 8, insertSpaces: false };
 
@@ -94,6 +94,38 @@ exports.run = async () => {
   const formattedLegacy = execFileSync(cli, ['-', '--stdin-filename', legacyFile], { cwd: root, input: legacy }).toString('latin1');
   await assertFormats(legacyDocument, formattedLegacy);
   assert.ok((await fs.readFile(legacyFile)).equals(legacy));
+  const inferredFile = path.join(root, 'editor-encoding.tex');
+  const inferredText = '\\begin{quote}\ncafé €\n\\end{quote}\n';
+  const inferredBytes = await vscode.workspace.encode(inferredText, { encoding: 'windows1252' });
+  await fs.writeFile(inferredFile, inferredBytes);
+  const inferredDocument = await vscode.workspace.openTextDocument(vscode.Uri.file(inferredFile), { encoding: 'windows1252' });
+  await vscode.window.showTextDocument(inferredDocument);
+  const inferredExpected = inferredText.replace('café', '      café');
+  await assertFormats(inferredDocument, inferredExpected);
+  assert.ok(await inferredDocument.save());
+  assert.deepEqual(await fs.readFile(inferredFile), Buffer.from(await vscode.workspace.encode(inferredExpected, { encoding: 'windows1252' })));
+  for (const [encoding, prefix] of [['utf8bom', '中文😀'], ['utf16le', '中文😀'], ['windows1252', 'café €']]) {
+    const filename = path.join(root, `error-${encoding}.tex`);
+    const invalid = `% comment\r\n${prefix} }\r\n`;
+    await fs.writeFile(filename, await vscode.workspace.encode(invalid, { encoding }));
+    const broken = await vscode.workspace.openTextDocument(vscode.Uri.file(filename), { encoding });
+    const active = await vscode.window.showTextDocument(broken);
+    const origin = new vscode.Position(0, 0);
+    active.selection = new vscode.Selection(origin, origin);
+    const settings = vscode.workspace.getConfiguration('tift', broken.uri);
+    assert.equal(settings.get('jumpToError'), false);
+    await vscode.commands.executeCommand('editor.action.formatDocument');
+    assert.ok(active.selection.active.isEqual(origin));
+    await settings.update('jumpToError', true, vscode.ConfigurationTarget.WorkspaceFolder);
+    try {
+      await vscode.commands.executeCommand('editor.action.formatDocument');
+      const target = broken.positionAt(invalid.indexOf('}'));
+      assert.ok(active.selection.isEmpty && active.selection.active.isEqual(target), `${encoding}: expected ${target.line}:${target.character}, got ${active.selection.active.line}:${active.selection.active.character}`);
+      assert.equal(broken.getText(), invalid);
+    } finally {
+      await settings.update('jumpToError', undefined, vscode.ConfigurationTarget.WorkspaceFolder);
+    }
+  }
   const unsaved = await vscode.workspace.openTextDocument({ language: 'latex', content: '\\begin{itemize}\n\\item draft\n\\end{itemize}\n' });
   await vscode.window.showTextDocument(unsaved);
   const edits = await vscode.commands.executeCommand('vscode.executeFormatDocumentProvider', unsaved.uri, options);
