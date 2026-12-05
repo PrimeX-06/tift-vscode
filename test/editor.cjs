@@ -130,5 +130,18 @@ exports.run = async () => {
   await vscode.window.showTextDocument(unsaved);
   const edits = await vscode.commands.executeCommand('vscode.executeFormatDocumentProvider', unsaved.uri, options);
   assert.ok(edits?.length, 'untitled LaTeX has a formatter');
-  console.log('Editor integration passed: dirty buffer, root comment, partial selection, inherited override, format on save, BibTeX, multi-root check, legacy encoding, untitled buffer.');
+  const originalUntitledText = unsaved.getText();
+  await vscode.commands.executeCommand('tift.previewFormattingChanges');
+  assert.equal(unsaved.getText(), originalUntitledText, 'preview leaves the editor buffer unchanged');
+  const previewTab = vscode.window.tabGroups.all.flatMap(group => group.tabs).find(tab =>
+    tab.input instanceof vscode.TabInputTextDiff &&
+    tab.input.original.scheme === 'tift-preview' &&
+    tab.input.modified.scheme === 'tift-preview');
+  assert.ok(previewTab, 'preview command opens a diff editor');
+  const original = await vscode.workspace.openTextDocument(previewTab.input.original);
+  const modified = await vscode.workspace.openTextDocument(previewTab.input.modified);
+  assert.equal(original.getText(), originalUntitledText);
+  await apply(unsaved, edits);
+  assert.equal(modified.getText(), unsaved.getText(), 'preview matches the formatting provider');
+  console.log('Editor integration passed: dirty buffer, root comment, partial selection, inherited override, format on save, BibTeX, multi-root check, legacy encoding, untitled buffer, and formatting preview.');
 };

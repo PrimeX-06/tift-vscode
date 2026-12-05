@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
@@ -114,8 +115,24 @@ export function activate(context: vscode.ExtensionContext): void {
   const versions = new Map<string, Promise<string>>();
   const configurations = new Map<string, Promise<EffectiveConfiguration | undefined>>();
   const watchedSources = new Set<string>();
+  const previewScheme = "tift-preview";
+  const previewContents = new Map<string, string>();
   const extension = context.extension.packageJSON;
   output.appendLine(`Tift extension ${extension.version}; bundled fallback tift ${extension.tiftRuntimeVersion}.`);
+
+  context.subscriptions.push(
+    vscode.workspace.registerTextDocumentContentProvider(previewScheme, {
+      provideTextDocumentContent: uri => previewContents.get(uri.toString()) ?? "",
+    }),
+    vscode.window.tabGroups.onDidChangeTabs(({ closed }) => {
+      for (const { input } of closed) {
+        if (input instanceof vscode.TabInputTextDiff && input.original.scheme === previewScheme && input.modified.scheme === previewScheme) {
+          previewContents.delete(input.original.toString());
+          previewContents.delete(input.modified.toString());
+        }
+      }
+    }),
+  );
 
   const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, -1);
   status.name = "tift formatter";
@@ -263,9 +280,14 @@ export function activate(context: vscode.ExtensionContext): void {
     showStatus("tift error", new vscode.ThemeColor("statusBarItem.errorForeground"), 5000, `${detail}\nClick to show the Tift output.`);
   }
 
-  async function format(document: vscode.TextDocument, token: vscode.CancellationToken, range?: vscode.Range): Promise<vscode.TextEdit[]> {
+  async function runFormatter(
+    document: vscode.TextDocument,
+    action: "Format" | "Preview",
+    token?: vscode.CancellationToken,
+    range?: vscode.Range,
+  ) {
     const location = bufferLocation(document);
-    if (!location || range?.isEmpty) return [];
+    if (!location || range?.isEmpty) return undefined;
     const started = performance.now();
     const revision = document.version;
     const source = document.getText();
@@ -275,10 +297,10 @@ export function activate(context: vscode.ExtensionContext): void {
     const preferences = formatPreferences(vscode.workspace.getConfiguration("tift.format", vscode.Uri.file(location.filename)));
     try {
       const config = await effectiveConfiguration(location.filename, location.cwd, preferences, executablePath(context.extensionPath, settings.get<string>("executablePath", "")), token);
-      if (!config || token.isCancellationRequested || document.isClosed || document.version !== revision) return [];
+      if (!config || token?.isCancellationRequested || document.isClosed || document.version !== revision) return undefined;
       if (config.excluded) {
-        output.appendLine(`Format skipped: ${location.filename} is excluded by tift configuration.`);
-        return [];
+        output.appendLine(`${action} skipped: ${location.filename} is excluded by tift configuration.`);
+        return undefined;
       }
       const temporary = await createTemporaryConfig(config.toml);
       try {
@@ -289,39 +311,88 @@ export function activate(context: vscode.ExtensionContext): void {
           configPath: temporary.path,
         });
         codec = await bufferCodec(document, source);
-        const result = await invoke("Format", location.filename, location.cwd, args, codec.input, false, token, true, codec.encoding);
-        if (!result || token.isCancellationRequested || document.isClosed || document.version !== revision) return [];
+        const result = await invoke(action, location.filename, location.cwd, args, codec.input, false, token, true, codec.encoding);
+        if (!result || token?.isCancellationRequested || document.isClosed || document.version !== revision) return undefined;
         const formatted = await codec.decode(result.bytes);
-        if (token.isCancellationRequested || document.isClosed || document.version !== revision) return [];
-        const replacements = formatEdits(source, formatted.replace(/\r\n|\n/g, document.eol === vscode.EndOfLine.CRLF ? "\r\n" : "\n"));
+        if (token?.isCancellationRequested || document.isClosed || document.version !== revision) return undefined;
         const elapsed = performance.now() - started;
-        output.appendLine(`Format ${source !== formatted ? "changed" : "unchanged"}: ${elapsed.toFixed(3)} ms total.`);
-        if (settings.get("showFormatTime", true)) {
-          showStatus(`tift ${formatDuration(elapsed)}`, new vscode.ThemeColor("charts.green"), 3000, `Formatting completed in ${formatDuration(elapsed)}. Click to show the Tift output.`);
-        } else {
-          hideStatus();
-        }
-        const edits = replacements.map(edit => vscode.TextEdit.replace(new vscode.Range(document.positionAt(edit.start), document.positionAt(edit.end)), edit.text));
-        if (!range && formatted.includes("\n")) {
-          const eol = formatted.includes("\r\n") ? vscode.EndOfLine.CRLF : vscode.EndOfLine.LF;
-          if (eol !== document.eol) edits.push(vscode.TextEdit.setEndOfLine(eol));
-        }
-        return edits;
+        output.appendLine(`${action} ${source !== formatted ? "changed" : "unchanged"}: ${elapsed.toFixed(3)} ms total.`);
+        return { source, formatted, revision, elapsed, filename: location.filename, settings };
       } finally {
         await temporary.dispose();
       }
     } catch (error) {
-      if (token.isCancellationRequested) return [];
+      if (token?.isCancellationRequested) return undefined;
       failure(error);
-      if (settings.get("jumpToError", false) && error instanceof TiftInvocationError && codec && editor?.document === document) {
+      if (action === "Format" && settings.get("jumpToError", false) && error instanceof TiftInvocationError && codec && editor?.document === document) {
         const offset = await errorOffset(error.stderr, location.filename, source, codec);
-        if (offset !== undefined && !token.isCancellationRequested && !document.isClosed && document.version === revision && vscode.window.activeTextEditor === editor) {
+        if (offset !== undefined && !token?.isCancellationRequested && !document.isClosed && document.version === revision && vscode.window.activeTextEditor === editor) {
           const position = document.positionAt(offset);
           editor.selection = new vscode.Selection(position, position);
           editor.revealRange(editor.selection, vscode.TextEditorRevealType.InCenterIfOutsideViewport);
         }
       }
+      return undefined;
+    }
+  }
+
+  async function format(document: vscode.TextDocument, token: vscode.CancellationToken, range?: vscode.Range): Promise<vscode.TextEdit[]> {
+    try {
+      const result = await runFormatter(document, "Format", token, range);
+      if (!result || token.isCancellationRequested || document.isClosed || document.version !== result.revision) return [];
+      const { source, formatted, elapsed, settings } = result;
+      const replacements = formatEdits(source, formatted.replace(/\r\n|\n/g, document.eol === vscode.EndOfLine.CRLF ? "\r\n" : "\n"));
+      if (settings.get("showFormatTime", true)) {
+        showStatus(`tift ${formatDuration(elapsed)}`, new vscode.ThemeColor("charts.green"), 3000, `Formatting completed in ${formatDuration(elapsed)}. Click to show the Tift output.`);
+      } else {
+        hideStatus();
+      }
+      const edits = replacements.map(edit => vscode.TextEdit.replace(new vscode.Range(document.positionAt(edit.start), document.positionAt(edit.end)), edit.text));
+      if (!range && formatted.includes("\n")) {
+        const eol = formatted.includes("\r\n") ? vscode.EndOfLine.CRLF : vscode.EndOfLine.LF;
+        if (eol !== document.eol) edits.push(vscode.TextEdit.setEndOfLine(eol));
+      }
+      return edits;
+    } catch (error) {
+      if (!token.isCancellationRequested) failure(error);
       return [];
+    }
+  }
+
+  async function previewFormatting(): Promise<void> {
+    const document = vscode.window.activeTextEditor?.document;
+    if (!document || !bufferLocation(document)) {
+      const message = "Open a TeX or BibTeX document first.";
+      output.appendLine(message);
+      showStatus("tift no document", new vscode.ThemeColor("statusBarItem.warningForeground"), 3000, message);
+      return;
+    }
+
+    try {
+      const result = await runFormatter(document, "Preview");
+      if (!result || document.isClosed || document.version !== result.revision) return;
+      if (result.source === result.formatted) {
+        void vscode.window.showInformationMessage("Tift found no formatting changes to preview.");
+        return;
+      }
+
+      const pair = randomUUID();
+      const basename = path.basename(result.filename);
+      const before = vscode.Uri.from({ scheme: previewScheme, path: `/${pair}/before/${basename}` });
+      const after = vscode.Uri.from({ scheme: previewScheme, path: `/${pair}/after/${basename}` });
+      previewContents.set(before.toString(), result.source);
+      previewContents.set(after.toString(), result.formatted);
+      try {
+        await vscode.commands.executeCommand(
+          "vscode.diff", before, after, `${basename} — Tift formatting preview`, { preview: true },
+        );
+      } catch (error) {
+        previewContents.delete(before.toString());
+        previewContents.delete(after.toString());
+        throw error;
+      }
+    } catch (error) {
+      failure(error);
     }
   }
 
@@ -451,6 +522,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.languages.registerDocumentRangeFormattingEditProvider(selector, { provideDocumentRangeFormattingEdits: (doc, range, _options, token) => format(doc, token, range) }),
     vscode.commands.registerCommand("tift.showEffectiveConfiguration", documentCommand(false)),
     vscode.commands.registerCommand("tift.checkCurrentDocument", documentCommand(true)),
+    vscode.commands.registerCommand("tift.previewFormattingChanges", previewFormatting),
     vscode.commands.registerCommand("tift.checkWorkspaceFormatting", checkWorkspace),
     vscode.commands.registerCommand("tift.clearCache", clearCache),
     vscode.commands.registerCommand("tift.showOutput", () => output.show(true)),

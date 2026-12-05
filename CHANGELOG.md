@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2
+
+- Run **Tift: Preview Formatting Changes** to open a read-only diff of the current editor buffer and its formatted result, including unsaved edits.
+- Bundle tift 0.2.6 on all supported platforms.
+
 ## 0.1.1
 
 - Format and check unsaved chapters with tift 0.2.5. The editor's encoding is used when the file and project supply none.
