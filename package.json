@@ -2,7 +2,7 @@
   "name": "tift-vscode",
   "displayName": "tift",
   "description": "Native LaTeX, BibTeX, and TeX source formatting powered by tift.",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "publisher": "PrimeX-06",
   "license": "MIT",
   "icon": "resources/tift-icon.png",
@@ -192,7 +192,7 @@
       }
     }
   },
-  "tiftRuntimeVersion": "0.2.6",
+  "tiftRuntimeVersion": "0.2.8",
   "scripts": {
     "compile": "tsc -p . && npm run bundle:extension",
     "bundle:extension": "esbuild src/extension.ts --bundle --platform=node --target=node22 --format=cjs --external:vscode --outfile=dist/extension.js",

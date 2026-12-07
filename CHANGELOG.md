@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.3
+
+- Bundle tift 0.2.8 on all four platforms. Project settings can now select balanced prose wrapping and Chinese-name handling in BibTeX. Forest and qtree split branches by default.
+
 ## 0.1.2
 
 - Run **Tift: Preview Formatting Changes** to open a read-only diff of the current editor buffer and its formatted result, including unsaved edits.
