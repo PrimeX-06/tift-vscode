@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.4
+
+- Bundle tift 0.2.9 on Windows x64, Linux x64, and Intel and Apple Silicon Macs.
+
 ## 0.1.3
 
 - Bundle tift 0.2.8 on all four platforms. Project settings can now select balanced prose wrapping and Chinese-name handling in BibTeX. Forest and qtree split branches by default.
