@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.5
+
+- Bundle tift 0.3.0 on Windows x64, Linux x64, and Intel and Apple Silicon Macs.
+- Update the bundled CLI for the 0.3.0 formatting and library API release.
+
 ## 0.1.4
 
 - Bundle tift 0.2.9 on Windows x64, Linux x64, and Intel and Apple Silicon Macs.
