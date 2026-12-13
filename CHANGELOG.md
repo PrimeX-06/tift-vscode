@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.6
+
+- Bundle tift 0.3.1 on Windows x64, Linux x64, and Intel and Apple Silicon Macs.
+
 ## 0.1.5
 
 - Bundle tift 0.3.0 on Windows x64, Linux x64, and Intel and Apple Silicon Macs.
