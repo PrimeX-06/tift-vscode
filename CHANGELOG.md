@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.7
+
+- Add **Tift: Apply Pangu Spacing** for the current TeX buffer.
+- Stop automatic project `tift.toml` discovery at the workspace folder or repository boundary.
+- Bundle tift 0.4.0 on Windows x64, Linux x64, and Intel and Apple Silicon Macs.
+
 ## 0.1.6
 
 - Bundle tift 0.3.1 on Windows x64, Linux x64, and Intel and Apple Silicon Macs.

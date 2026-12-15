@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
-import { access, readFile, realpath, unlink, writeFile } from "node:fs/promises";
+import { access, readFile, realpath, stat, unlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import ignore from "ignore";
@@ -195,6 +195,40 @@ async function showConfiguration(
   };
 }
 
+async function projectConfigurationArguments(cwd: string, filename: string): Promise<string[]> {
+  const boundary = path.resolve(cwd);
+  let directory = path.dirname(path.resolve(filename));
+  const relative = path.relative(boundary, directory);
+  if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+    directory = boundary;
+  }
+
+  for (;;) {
+    const candidate = path.join(directory, "tift.toml");
+    try {
+      const metadata = await stat(candidate);
+      if (!metadata.isFile()) throw new Error(`${candidate}: configuration must be a file`);
+      return ["--config", await realpath(candidate)];
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+
+    if (samePath(directory, boundary)) break;
+    try {
+      await stat(path.join(directory, ".git"));
+      break;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+    const parent = path.dirname(directory);
+    const parentRelative = path.relative(boundary, parent);
+    if (parent === directory || parentRelative === ".." || parentRelative.startsWith(`..${path.sep}`) || path.isAbsolute(parentRelative)) break;
+    directory = parent;
+  }
+
+  return ["--no-config"];
+}
+
 function matchesFile(root: string, patterns: string[], filename: string): boolean {
   const relative = path.relative(root, filename).split(path.sep).join("/");
   if (relative === ".." || relative.startsWith("../") || path.isAbsolute(relative)) return false;
@@ -236,7 +270,8 @@ export async function resolveEffectiveConfiguration(
   token?: CancellationTokenLike,
 ): Promise<EffectiveConfiguration | undefined> {
   const started = performance.now();
-  const document = await showConfiguration(binary, [], filename, cwd, token);
+  const args = await projectConfigurationArguments(cwd, filename);
+  const document = await showConfiguration(binary, args, filename, cwd, token);
   if (!document) return undefined;
   const globalPath = await resolveGlobalConfigurationPath();
   let globalSources: string[] = [];

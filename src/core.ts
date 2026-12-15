@@ -27,6 +27,7 @@ export const supportedExtensions = [
 
 export interface StdinArguments {
   check?: boolean;
+  panguOnly?: boolean;
   lineRange?: string;
   trace?: boolean;
   configPath?: string;
@@ -47,6 +48,9 @@ export function buildStdinArguments(fileName: string, options: StdinArguments = 
   const args: string[] = [];
   if (options.check) {
     args.push("--check");
+  }
+  if (options.panguOnly) {
+    args.push("--pangu-only");
   }
   if (options.trace) {
     args.push("--trace");

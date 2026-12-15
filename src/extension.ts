@@ -221,7 +221,7 @@ export function activate(context: vscode.ExtensionContext): void {
     binary: string,
     token?: vscode.CancellationToken,
   ): Promise<EffectiveConfiguration | undefined> {
-    const key = `${path.resolve(filename)}\0${binary}\0${JSON.stringify(preferences)}`;
+    const key = `${path.resolve(filename)}\0${path.resolve(cwd)}\0${binary}\0${JSON.stringify(preferences)}`;
     const cached = configurations.get(key);
     if (cached) return cached;
     const pending = resolveEffectiveConfiguration(binary, filename, cwd, preferences, token).then(result => {
@@ -282,9 +282,10 @@ export function activate(context: vscode.ExtensionContext): void {
 
   async function runFormatter(
     document: vscode.TextDocument,
-    action: "Format" | "Preview",
+    action: "Format" | "Preview" | "Pangu spacing",
     token?: vscode.CancellationToken,
     range?: vscode.Range,
+    panguOnly = false,
   ) {
     const location = bufferLocation(document);
     if (!location || range?.isEmpty) return undefined;
@@ -306,12 +307,13 @@ export function activate(context: vscode.ExtensionContext): void {
       try {
         const lineRange = range && documentRangeToLineRange(range.start.line, range.start.character, range.end.line, range.end.character);
         const args = buildStdinArguments(location.filename, {
+          panguOnly,
           lineRange,
           trace: settings.get("trace", false),
           configPath: temporary.path,
         });
         codec = await bufferCodec(document, source);
-        const result = await invoke(action, location.filename, location.cwd, args, codec.input, false, token, true, codec.encoding);
+        const result = await invoke(action, location.filename, location.cwd, args, codec.input, false, token, !panguOnly, codec.encoding);
         if (!result || token?.isCancellationRequested || document.isClosed || document.version !== revision) return undefined;
         const formatted = await codec.decode(result.bytes);
         if (token?.isCancellationRequested || document.isClosed || document.version !== revision) return undefined;
@@ -357,6 +359,32 @@ export function activate(context: vscode.ExtensionContext): void {
       if (!token.isCancellationRequested) failure(error);
       return [];
     }
+  }
+
+  async function applyPanguSpacing(): Promise<void> {
+    const document = vscode.window.activeTextEditor?.document;
+    if (!document || !bufferLocation(document)) {
+      const message = "Open a TeX document first.";
+      output.appendLine(message);
+      showStatus("tift no document", new vscode.ThemeColor("statusBarItem.warningForeground"), 3000, message);
+      return;
+    }
+
+    const result = await runFormatter(document, "Pangu spacing", undefined, undefined, true);
+    if (!result || document.isClosed || document.version !== result.revision) return;
+    const replacements = formatEdits(result.source, result.formatted);
+    if (!replacements.length) {
+      void vscode.window.showInformationMessage("Tift found no Pangu spacing changes.");
+      return;
+    }
+
+    const edit = new vscode.WorkspaceEdit();
+    edit.set(document.uri, replacements.map(replacement => vscode.TextEdit.replace(
+      new vscode.Range(document.positionAt(replacement.start), document.positionAt(replacement.end)),
+      replacement.text,
+    )));
+    if (document.isClosed || document.version !== result.revision) return;
+    await vscode.workspace.applyEdit(edit);
   }
 
   async function previewFormatting(): Promise<void> {
@@ -523,6 +551,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("tift.showEffectiveConfiguration", documentCommand(false)),
     vscode.commands.registerCommand("tift.checkCurrentDocument", documentCommand(true)),
     vscode.commands.registerCommand("tift.previewFormattingChanges", previewFormatting),
+    vscode.commands.registerCommand("tift.applyPanguSpacing", applyPanguSpacing),
     vscode.commands.registerCommand("tift.checkWorkspaceFormatting", checkWorkspace),
     vscode.commands.registerCommand("tift.clearCache", clearCache),
     vscode.commands.registerCommand("tift.showOutput", () => output.show(true)),

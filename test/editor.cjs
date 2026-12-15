@@ -58,7 +58,10 @@ exports.run = async () => {
   await editor.edit(builder => builder.replace(new vscode.Range(document.positionAt(0), document.positionAt(seed.length)), source));
   await vscode.commands.executeCommand('tift.checkCurrentDocument');
   assert.equal(document.getText(), source);
-  await assertFormats(document, direct(file, source, ['--lines', '3']), new vscode.Range(2, 0, 3, 0));
+  const selection = new vscode.Range(2, 0, 3, 0);
+  const selectionEdits = await vscode.commands.executeCommand('vscode.executeFormatRangeProvider', document.uri, selection, options);
+  assert.equal(selectionEdits?.length ?? 0, 0, 'a transformation crossing the selected boundary is preserved');
+  assert.equal(document.getText(), source);
   assert.equal(await fs.readFile(file, 'utf8'), seed);
   const saveSettings = vscode.workspace.getConfiguration('editor', document);
   assert.equal(saveSettings.get('formatOnSave'), true);
@@ -66,7 +69,7 @@ exports.run = async () => {
   assert.equal(saveSettings.get('formatOnSaveMode'), 'file');
   assert.ok(document.isDirty, 'selection formatting leaves the document unsaved');
   assert.ok(await document.save(), 'the LaTeX document saves successfully');
-  const expected = direct(file, source);
+  const expected = source.replace('\\item 中文😀\ncontinuation', '   \\item 中文😀 continuation');
   assert.equal(await fs.readFile(file, 'utf8'), expected, 'format on save writes the full CLI output');
   assert.equal(document.getText(), expected);
   await vscode.commands.executeCommand('tift.showEffectiveConfiguration');
@@ -143,5 +146,10 @@ exports.run = async () => {
   assert.equal(original.getText(), originalUntitledText);
   await apply(unsaved, edits);
   assert.equal(modified.getText(), unsaved.getText(), 'preview matches the formatting provider');
-  console.log('Editor integration passed: dirty buffer, root comment, partial selection, inherited override, format on save, BibTeX, multi-root check, legacy encoding, untitled buffer, and formatting preview.');
+
+  const pangu = await vscode.workspace.openTextDocument({ language: 'latex', content: '中文English\nEnglish中文\n' });
+  await vscode.window.showTextDocument(pangu);
+  await vscode.commands.executeCommand('tift.applyPanguSpacing');
+  assert.equal(pangu.getText(), '中文 English\nEnglish 中文\n', 'Pangu spacing applies to the current unsaved TeX buffer');
+  console.log('Editor integration passed: dirty buffer, root comment, partial selection, inherited override, format on save, BibTeX, multi-root check, legacy encoding, untitled buffer, formatting preview, and Pangu spacing.');
 };

@@ -1,5 +1,11 @@
 name: Test and package
-on: [push, pull_request, workflow_dispatch]
+on:
+  # A release tag runs the full matrix; omit branch pushes to avoid rebuilding
+  # and redownloading the same four CLI archives before the tag is pushed.
+  push:
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:

@@ -2,7 +2,7 @@
   "name": "tift-vscode",
   "displayName": "tift",
   "description": "Native LaTeX, BibTeX, and TeX source formatting powered by tift.",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "publisher": "PrimeX-06",
   "license": "MIT",
   "icon": "resources/tift-icon.png",
@@ -57,6 +57,10 @@
       {
         "command": "tift.previewFormattingChanges",
         "title": "Tift: Preview Formatting Changes"
+      },
+      {
+        "command": "tift.applyPanguSpacing",
+        "title": "Tift: Apply Pangu Spacing (盘古之白)"
       },
       {
         "command": "tift.checkWorkspaceFormatting",
@@ -192,7 +196,7 @@
       }
     }
   },
-  "tiftRuntimeVersion": "0.3.1",
+  "tiftRuntimeVersion": "0.4.0",
   "scripts": {
     "compile": "tsc -p . && npm run bundle:extension",
     "bundle:extension": "esbuild src/extension.ts --bundle --platform=node --target=node22 --format=cjs --external:vscode --outfile=dist/extension.js",

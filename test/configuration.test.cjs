@@ -16,10 +16,13 @@ test('resolves project TOML, global TOML, and editor fallbacks by key', async ()
   const globalConfig = path.join(directory, 'global', 'tift.toml');
   const project = path.join(directory, 'project');
   const file = path.join(project, 'slides', 'chapter.tex');
+    const isolated = path.join(directory, 'isolated');
   try {
     await mkdir(path.dirname(globalConfig), { recursive: true });
     await mkdir(path.dirname(file), { recursive: true });
+    await mkdir(isolated);
     await writeFile(globalConfig, '[indent]\nstyle = "tabs"\nwidth = 2\n[wrap]\nmode = "wrap"\ncolumns = 55\n[alignment]\nenabled = false\n[bibtex]\nname-case = "lower"\n[output]\nfinal-newline = "never"\n');
+    await writeFile(path.join(directory, 'tift.toml'), '[indent]\nwidth = 9\n');
     await writeFile(path.join(project, 'tift.toml'), '[indent]\nwidth = 3\n[alignment]\nenabled = true\n[[overrides]]\nfiles = ["slides/**/*.tex"]\n[overrides.wrap]\ncolumns = 74\n');
     await writeFile(file, '% unchanged on disk\n');
     process.env.TIFT_CONFIG_HOME = path.dirname(globalConfig);
@@ -46,6 +49,13 @@ test('resolves project TOML, global TOML, and editor fallbacks by key', async ()
     assert.ok(resolved.sources.some(source => source.endsWith(path.join('global', 'tift.toml'))));
     assert.ok(resolved.sources.some(source => source.endsWith(path.join('project', 'tift.toml'))));
     assert.ok(resolved.settingsApplied.includes('comments.wrap'));
+
+    const outsideProjectFile = path.join(isolated, 'chapter.tex');
+    await writeFile(outsideProjectFile, '% unchanged on disk\n');
+    const isolatedConfig = await resolveEffectiveConfiguration(binary, outsideProjectFile, isolated, preferences);
+    assert.ok(isolatedConfig);
+    assert.equal(parse(isolatedConfig.toml).indent.width, 2, 'a parent project config is outside the workspace boundary');
+    assert.ok(!isolatedConfig.sources.some(source => source === path.join(directory, 'tift.toml')));
 
     const temporary = await createTemporaryConfig(resolved.toml);
     try {

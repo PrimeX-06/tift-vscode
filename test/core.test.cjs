@@ -10,6 +10,7 @@ test('recognizes tift source types case-insensitively', () => {
 test('uses whole-document stdin with actual identity and optional flags', () => {
   assert.deepEqual(buildStdinArguments('C:\\work\\paper.tex'), ['-', '--stdin-filename', 'C:\\work\\paper.tex']);
   assert.deepEqual(buildStdinArguments('/work/paper.tex', { check: true, trace: true, lineRange: '3-5' }), ['--check', '--trace', '--lines', '3-5', '-', '--stdin-filename', '/work/paper.tex']);
+  assert.deepEqual(buildStdinArguments('/work/paper.tex', { panguOnly: true }), ['--pangu-only', '-', '--stdin-filename', '/work/paper.tex']);
 });
 
 test('maps editor selections to one-based inclusive source lines', () => {

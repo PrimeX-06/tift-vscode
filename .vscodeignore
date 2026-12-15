@@ -4,6 +4,8 @@ src/**
 test/**
 node_modules/**
 .gitignore
+AGENTS.md
+**/AGENTS.md
 tsconfig.json
 package-lock.json
 *.tsbuildinfo

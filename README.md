@@ -2,7 +2,7 @@
 
 [![VS Code Marketplace](https://img.shields.io/badge/VS%20Code-Marketplace-007ACC)](https://marketplace.visualstudio.com/items?itemName=PrimeX-06.tift-vscode)
 
-Native LaTeX and BibTeX formatting powered by [tift](https://github.com/PrimeX-06/tift). Version 0.1.6 bundles tift 0.3.1 for Windows x64, Linux x64 (glibc), macOS Intel, and Apple Silicon. It requires VS Code 1.110 or later and works alongside LaTeX Workshop.
+Native LaTeX and BibTeX formatting powered by [tift](https://github.com/PrimeX-06/tift). Version 0.1.7 bundles tift 0.4.0 for Windows x64, Linux x64 (glibc), macOS Intel, and Apple Silicon. It requires VS Code 1.110 or later and works alongside LaTeX Workshop.
 
 [tift CLI and source](https://github.com/PrimeX-06/tift) · [Online playground](https://primex-06.github.io/tift/#playground) · [Configuration guide](https://github.com/PrimeX-06/tift/wiki/Configuration)
 
@@ -10,9 +10,9 @@ Install from the [VS Code Marketplace](https://marketplace.visualstudio.com/item
 
 For offline installation, download the VSIX for your platform from [GitHub Releases](https://github.com/PrimeX-06/tift-vscode/releases/latest) and run **Extensions: Install from VSIX…**.
 
-Use **Format Selection** to format selected lines in the context of the whole document. **Tift: Preview Formatting Changes** opens a read-only diff for the current buffer. **Tift: Show Effective Configuration** displays the configuration sources and overrides for the active file. **Tift: Check Current Document** checks unsaved edits; **Tift: Check Workspace Formatting** checks saved buffers with their individual settings without changing files. **Tift: Clear Formatting Cache** removes inactive cached results while retaining active entries.
+Use **Format Selection** to format selected lines in the context of the whole document. **Tift: Apply Pangu Spacing (盘古之白)** adds Chinese and Latin spacing to the current TeX buffer without changing its layout. **Tift: Preview Formatting Changes** opens a read-only diff for the current buffer. **Tift: Show Effective Configuration** displays the configuration sources and overrides for the active file. **Tift: Check Current Document** checks unsaved edits; **Tift: Check Workspace Formatting** checks saved buffers with their individual settings without changing files. **Tift: Clear Formatting Cache** removes inactive cached results while retaining active entries.
 
-Named files use their real path for `tift.toml`, filename overrides and `% !TEX root` resolution. Untitled LaTeX and BibTeX buffers use a `.tex` or `.bib` identity in the single open folder; in a multi-root window, save the buffer under its intended folder to apply project rules. Other project files and configuration are read from disk. The extension requires a trusted desktop workspace.
+Named files use their real path for filename overrides and `% !TEX root` resolution. Project `tift.toml` discovery stops at the opened workspace folder or repository boundary. Untitled LaTeX and BibTeX buffers use a `.tex` or `.bib` identity in the single open folder; in a multi-root window, save the buffer under its intended folder to apply project rules. Other project files and configuration are read from disk. The extension requires a trusted desktop workspace.
 
 ## Settings
 
