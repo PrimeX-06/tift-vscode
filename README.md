@@ -2,7 +2,7 @@
 
 [![VS Code Marketplace](https://img.shields.io/badge/VS%20Code-Marketplace-007ACC)](https://marketplace.visualstudio.com/items?itemName=PrimeX-06.tift-vscode)
 
-Native LaTeX and BibTeX formatting powered by [tift](https://github.com/PrimeX-06/tift). Version 0.1.7 bundles tift 0.4.0 for Windows x64, Linux x64 (glibc), macOS Intel, and Apple Silicon. It requires VS Code 1.110 or later and works alongside LaTeX Workshop.
+Native LaTeX and BibTeX formatting powered by [tift](https://github.com/PrimeX-06/tift). Version 0.1.8 bundles tift 0.5.0 for Windows x64, Linux x64 (glibc), macOS Intel, and Apple Silicon. It requires VS Code 1.110 or later and works alongside LaTeX Workshop.
 
 [tift CLI and source](https://github.com/PrimeX-06/tift) · [Online playground](https://primex-06.github.io/tift/#playground) · [Configuration guide](https://github.com/PrimeX-06/tift/wiki/Configuration)
 
