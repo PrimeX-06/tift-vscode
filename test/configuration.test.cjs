@@ -16,20 +16,21 @@ test('resolves project TOML, global TOML, and editor fallbacks by key', async ()
   const globalConfig = path.join(directory, 'global', 'tift.toml');
   const project = path.join(directory, 'project');
   const file = path.join(project, 'slides', 'chapter.tex');
-    const isolated = path.join(directory, 'isolated');
+  const isolated = path.join(directory, 'isolated');
   try {
     await mkdir(path.dirname(globalConfig), { recursive: true });
     await mkdir(path.dirname(file), { recursive: true });
     await mkdir(isolated);
-    await writeFile(globalConfig, '[indent]\nstyle = "tabs"\nwidth = 2\n[wrap]\nmode = "wrap"\ncolumns = 55\n[alignment]\nenabled = false\n[bibtex]\nname-case = "lower"\n[output]\nfinal-newline = "never"\n');
+    await writeFile(path.join(directory, 'global', 'base.toml'), '[layout]\ncolumns = 55\n[math]\ncolumns = 100\n[tikz]\ncolumns = 120\n');
+    await writeFile(globalConfig, 'extend = "base.toml"\n[indent]\nstyle = "tabs"\nwidth = 2\n[wrap]\nmode = "wrap"\n[alignment]\nenabled = false\n[bibtex]\ncolumns = 110\nname-case = "lower"\n[output]\nfinal-newline = "never"\n');
     await writeFile(path.join(directory, 'tift.toml'), '[indent]\nwidth = 9\n');
-    await writeFile(path.join(project, 'tift.toml'), '[indent]\nwidth = 3\n[alignment]\nenabled = true\n[[overrides]]\nfiles = ["slides/**/*.tex"]\n[overrides.wrap]\ncolumns = 74\n');
+    await writeFile(path.join(project, 'tift.toml'), '[indent]\nwidth = 3\n[alignment]\nenabled = true\n[[overrides]]\nfiles = ["slides/**/*.tex"]\n[overrides.layout]\ncolumns = 74\n[overrides.math]\ncolumns = 90\n');
     await writeFile(file, '% unchanged on disk\n');
     process.env.TIFT_CONFIG_HOME = path.dirname(globalConfig);
 
     const preferences = {
-      indentStyle: 'spaces', indentWidth: 8, wrapMode: 'stable', wrapColumns: 96,
-      alignTables: false, addStructuralBreaks: false, wrapComments: true,
+      indentStyle: 'spaces', indentWidth: 8, wrapMode: 'stable', layoutColumns: 96,
+      alignmentEnabled: false, addStructuralBreaks: false, wrapComments: true,
       normalizeBibtex: false, bibtexNameCase: 'upper', normalizeMathSpacing: false,
       finalNewline: 'always',
     };
@@ -39,7 +40,12 @@ test('resolves project TOML, global TOML, and editor fallbacks by key', async ()
     assert.equal(config.indent.width, 3, 'project tift.toml wins');
     assert.equal(config.indent.style, 'tabs', 'global tift.toml wins over editor preferences');
     assert.equal(config.wrap.mode, 'wrap', 'global tift.toml supplies the missing project preference');
-    assert.equal(config.wrap.columns, 74, 'a matching project override has highest priority');
+    assert.equal(config.layout.columns, 74, 'a matching project override has highest priority');
+    assert.ok(!Object.hasOwn(config.wrap, 'columns'));
+    assert.equal(config.math.columns, 90);
+    assert.equal(config.tikz.columns, 120);
+    assert.equal(config.bibtex.columns, 110);
+    assert.equal(resolved.matchedOverrides, 1);
     assert.equal(config.alignment.enabled, true, 'explicit false in the global config does not replace a project value');
     assert.equal(config.bibtex['name-case'], 'lower');
     assert.equal(config.output['final-newline'], 'never');
@@ -54,7 +60,11 @@ test('resolves project TOML, global TOML, and editor fallbacks by key', async ()
     await writeFile(outsideProjectFile, '% unchanged on disk\n');
     const isolatedConfig = await resolveEffectiveConfiguration(binary, outsideProjectFile, isolated, preferences);
     assert.ok(isolatedConfig);
-    assert.equal(parse(isolatedConfig.toml).indent.width, 2, 'a parent project config is outside the workspace boundary');
+    const isolatedValues = parse(isolatedConfig.toml);
+    assert.equal(isolatedValues.indent.width, 2, 'a parent project config is outside the workspace boundary');
+    assert.equal(isolatedValues.layout.columns, 55);
+    assert.equal(isolatedValues.math.columns, 100);
+    assert.equal(isolatedValues.alignment.enabled, false);
     assert.ok(!isolatedConfig.sources.some(source => source === path.join(directory, 'tift.toml')));
 
     const temporary = await createTemporaryConfig(resolved.toml);
@@ -70,6 +80,16 @@ test('resolves project TOML, global TOML, and editor fallbacks by key', async ()
     } finally {
       await temporary.dispose();
     }
+
+    await writeFile(globalConfig, '[wrap]\ncolumns = 55\n');
+    await assert.rejects(resolveEffectiveConfiguration(binary, file, project, preferences), /columns/);
+    process.env.TIFT_CONFIG_HOME = '';
+    const editorOnly = await resolveEffectiveConfiguration(binary, outsideProjectFile, isolated, preferences);
+    const fallback = parse(editorOnly.toml);
+    assert.equal(fallback.layout.columns, 96);
+    assert.equal(fallback.alignment.enabled, false);
+    assert.ok(editorOnly.settingsApplied.includes('layout.columns'));
+    assert.ok(editorOnly.settingsApplied.includes('alignment.enabled'));
   } finally {
     if (previousConfigHome === undefined) delete process.env.TIFT_CONFIG_HOME;
     else process.env.TIFT_CONFIG_HOME = previousConfigHome;

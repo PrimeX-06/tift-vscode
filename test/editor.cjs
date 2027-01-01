@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
+const { parse } = require('smol-toml');
 const { setTimeout: delay } = require('node:timers/promises');
 
 async function waitForSaveParticipants(root) {
@@ -76,9 +77,12 @@ exports.run = async () => {
   const effectiveConfiguration = vscode.window.activeTextEditor.document.getText();
   assert.match(effectiveConfiguration, /Matched overrides: 1/);
   assert.match(effectiveConfiguration, /base\.toml/);
-  assert.match(effectiveConfiguration, /columns = 64/, 'global tift.toml fills a project-unset preference');
-  assert.match(effectiveConfiguration, /width = 3/, 'the project file override takes precedence');
-  assert.match(effectiveConfiguration, /wrap = true/, 'workspace extension settings override user settings');
+  const config = parse(effectiveConfiguration);
+  assert.equal(config.layout.columns, 64, 'global tift.toml takes precedence over workspace settings');
+  assert.equal(config.math.columns, 100, 'the global math width is independent of layout.columns');
+  assert.equal(config.alignment.enabled, false, 'workspace settings can disable all TeX column alignment');
+  assert.equal(config.indent.width, 3, 'the project file override takes precedence');
+  assert.equal(config.comments.wrap, true, 'workspace extension settings override user settings');
   const secondFile = path.join(second.uri.fsPath, 'refs.bib');
   const bib = '@article{k,title={Title},year={2024}}\n';
   await fs.writeFile(secondFile, bib);

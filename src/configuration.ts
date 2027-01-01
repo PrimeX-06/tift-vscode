@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import ignore from "ignore";
 import { parse, stringify } from "smol-toml";
-import { runTift, type CancellationTokenLike, type ProcessResult } from "./process";
+import { runTift, type CancellationTokenLike } from "./process";
 
 type Table = Record<string, unknown>;
 
@@ -13,8 +13,8 @@ export interface EditorFormatPreferences {
   indentStyle: "spaces" | "tabs";
   indentWidth: number;
   wrapMode: "preserve" | "wrap" | "rewrap" | "stable" | "unwrap";
-  wrapColumns: number;
-  alignTables: boolean;
+  layoutColumns: number;
+  alignmentEnabled: boolean;
   addStructuralBreaks: boolean;
   wrapComments: boolean;
   normalizeBibtex: boolean;
@@ -39,26 +39,18 @@ export interface DisposableConfigFile {
 }
 
 interface ShowConfiguration {
-  text: string;
   value: Table;
   sources: string[];
   matchedOverrides: number;
   excluded: boolean;
-  result: ProcessResult;
-}
-
-interface ConfigurationLayer {
-  values: Table;
-  matchedOverrides: number;
-  overrides?: { root: string; rules: unknown[] };
 }
 
 const bindings = [
   ["indentStyle", ["indent", "style"]],
   ["indentWidth", ["indent", "width"]],
   ["wrapMode", ["wrap", "mode"]],
-  ["wrapColumns", ["wrap", "columns"]],
-  ["alignTables", ["alignment", "enabled"]],
+  ["layoutColumns", ["layout", "columns"]],
+  ["alignmentEnabled", ["alignment", "enabled"]],
   ["addStructuralBreaks", ["breaks", "enabled"]],
   ["wrapComments", ["comments", "wrap"]],
   ["normalizeBibtex", ["bibtex", "normalize"]],
@@ -75,12 +67,13 @@ function cloneTable(value: Table): Table {
   return structuredClone(value);
 }
 
-function mergeTables(target: Table, overlay: Table): void {
+function mergeTables(target: Table, overlay: Table, explicit?: Table): void {
   for (const [key, value] of Object.entries(overlay)) {
-    const existing = target[key];
+    const existing = Object.hasOwn(target, key) ? target[key] : undefined;
+    const override = explicit && Object.hasOwn(explicit, key) ? explicit[key] : undefined;
     if (isTable(existing) && isTable(value)) {
-      mergeTables(existing, value);
-    } else {
+      mergeTables(existing, value, isTable(override) ? override : undefined);
+    } else if (override === undefined) {
       target[key] = structuredClone(value);
     }
   }
@@ -93,13 +86,13 @@ function withoutMetadata(value: Table): Table {
   return result;
 }
 
-function getNested(value: Table, keys: readonly string[]): { found: boolean; value?: unknown } {
+function hasNested(value: Table, keys: readonly string[]): boolean {
   let current: unknown = value;
   for (const key of keys) {
-    if (!isTable(current) || !Object.hasOwn(current, key)) return { found: false };
+    if (!isTable(current) || !Object.hasOwn(current, key)) return false;
     current = current[key];
   }
-  return { found: true, value: current };
+  return true;
 }
 
 function setNested(target: Table, keys: readonly string[], value: unknown): void {
@@ -184,18 +177,19 @@ async function showConfiguration(
   }
   const value = parse(result.stdout);
   if (!isTable(value)) throw new Error("tift returned an invalid effective configuration.");
+  if (!isTable(value.layout) || typeof value.layout.columns !== "number") {
+    throw new Error(`${binary} does not support layout.columns. Select an updated tift executable in tift.executablePath.`);
+  }
   const status = readMatchedOverrides(result.stdout);
   return {
-    text: result.stdout,
     value,
     sources: readSources(result.stdout),
     matchedOverrides: status.count,
     excluded: status.excluded,
-    result,
   };
 }
 
-async function projectConfigurationArguments(cwd: string, filename: string): Promise<string[]> {
+async function projectConfigurationPath(cwd: string, filename: string): Promise<string | undefined> {
   const boundary = path.resolve(cwd);
   let directory = path.dirname(path.resolve(filename));
   const relative = path.relative(boundary, directory);
@@ -208,7 +202,7 @@ async function projectConfigurationArguments(cwd: string, filename: string): Pro
     try {
       const metadata = await stat(candidate);
       if (!metadata.isFile()) throw new Error(`${candidate}: configuration must be a file`);
-      return ["--config", await realpath(candidate)];
+      return await realpath(candidate);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }
@@ -226,7 +220,7 @@ async function projectConfigurationArguments(cwd: string, filename: string): Pro
     directory = parent;
   }
 
-  return ["--no-config"];
+  return undefined;
 }
 
 function matchesFile(root: string, patterns: string[], filename: string): boolean {
@@ -235,10 +229,9 @@ function matchesFile(root: string, patterns: string[], filename: string): boolea
   return ignore().add(patterns.map(pattern => pattern.replaceAll("\\", "/"))).ignores(relative);
 }
 
-async function configurationLayer(sources: string[], filename: string): Promise<ConfigurationLayer> {
+async function configurationLayer(sources: string[], filename: string): Promise<Table> {
   const values: Table = {};
-  let overrides: ConfigurationLayer["overrides"];
-  let matchedOverrides = 0;
+  let overrides: { root: string; rules: unknown[] } | undefined;
   for (const source of sources) {
     const text = await readFile(source, "utf8");
     const parsed = parse(text);
@@ -253,13 +246,12 @@ async function configurationLayer(sources: string[], filename: string): Promise<
     for (const rule of overrides.rules) {
       if (!isTable(rule) || !Array.isArray(rule.files) || !rule.files.every(item => typeof item === "string")) continue;
       if (!matchesFile(overrides.root, rule.files, filename)) continue;
-      matchedOverrides += 1;
       const overlay = cloneTable(rule);
       delete overlay.files;
       mergeTables(values, overlay);
     }
   }
-  return { values, matchedOverrides, ...(overrides ? { overrides } : {}) };
+  return values;
 }
 
 export async function resolveEffectiveConfiguration(
@@ -270,65 +262,43 @@ export async function resolveEffectiveConfiguration(
   token?: CancellationTokenLike,
 ): Promise<EffectiveConfiguration | undefined> {
   const started = performance.now();
-  const args = await projectConfigurationArguments(cwd, filename);
+  const [projectPath, globalPath] = await Promise.all([
+    projectConfigurationPath(cwd, filename),
+    resolveGlobalConfigurationPath(),
+  ]);
+  const primaryPath = projectPath ?? globalPath;
+  const args = primaryPath ? ["--config", primaryPath] : ["--no-config"];
   const document = await showConfiguration(binary, args, filename, cwd, token);
   if (!document) return undefined;
-  const globalPath = await resolveGlobalConfigurationPath();
-  let globalSources: string[] = [];
-  if (globalPath) {
-    const chain: string[] = [];
-    const visited = new Set<string>();
-    let current = globalPath;
-    for (;;) {
-      current = await realpath(current);
-      const key = process.platform === "win32" ? current.toLocaleLowerCase("en-US") : current;
-      if (visited.has(key)) throw new Error(`Configuration extend cycle at ${current}.`);
-      visited.add(key);
-      const parsed = parse(await readFile(current, "utf8"));
-      if (!isTable(parsed)) throw new Error(`${current}: expected a TOML table.`);
-      chain.push(current);
-      if (parsed.extend === undefined) break;
-      if (typeof parsed.extend !== "string" || !parsed.extend) throw new Error(`${current}: extend must be a non-empty path string.`);
-      current = path.resolve(path.dirname(current), parsed.extend);
-    }
-    globalSources = chain.reverse();
-  }
-  const globalSourceKeys = new Set(globalSources.map(source =>
-    process.platform === "win32" ? source.toLocaleLowerCase("en-US") : source,
-  ));
-  const projectSources = document.sources.filter(source => {
-    const key = process.platform === "win32" ? source.toLocaleLowerCase("en-US") : source;
-    return !globalSourceKeys.has(key);
-  });
 
-  const [projectLayer, globalLayer] = await Promise.all([
-    configurationLayer(projectSources, filename),
-    globalSources.length ? configurationLayer(globalSources, filename) : undefined,
+  // Let the CLI validate every source, including inherited and unmatched override keys.
+  let global: ShowConfiguration | undefined;
+  if (globalPath && !document.sources.some(source => samePath(source, globalPath))) {
+    global = await showConfiguration(binary, ["--config", globalPath], filename, cwd, token);
+    if (!global) return undefined;
+  }
+  const [primary, defaults] = await Promise.all([
+    configurationLayer(document.sources, filename),
+    configurationLayer(global?.sources ?? [], filename),
   ]);
   if (token?.isCancellationRequested) return undefined;
 
-  const effective = cloneTable(document.value);
+  // Keep path-dependent settings and exclusions relative to the primary config.
+  delete defaults.project;
+  delete defaults.files;
+  delete defaults.cache;
+  const effective = document.value;
+  mergeTables(effective, defaults, primary);
   const applied: string[] = [];
   for (const [setting, keys] of bindings) {
-    if (getNested(projectLayer.values, keys).found) continue;
-    const globalValue = globalLayer && getNested(globalLayer.values, keys);
-    if (globalValue?.found) {
-      setNested(effective, keys, globalValue.value);
-      continue;
-    }
+    if (hasNested(primary, keys) || hasNested(defaults, keys)) continue;
     setNested(effective, keys, preferences[setting]);
     applied.push(keys.join("."));
   }
 
   const text = stringify(effective);
-  const sources = [...new Set([
-    ...globalSources,
-    ...document.sources,
-  ])];
-  const globalOverridesIncluded = globalSources.some(source => document.sources.some(item => samePath(item, source)));
-  const matchedOverrides = document.matchedOverrides + (
-    globalOverridesIncluded ? 0 : globalLayer?.matchedOverrides ?? 0
-  );
+  const sources = [...new Set([...(global?.sources ?? []), ...document.sources])];
+  const matchedOverrides = document.matchedOverrides + (global?.matchedOverrides ?? 0);
   const excluded = document.excluded;
   const display = [
     `# Effective configuration for ${JSON.stringify(filename)}`,

@@ -63,8 +63,8 @@ function formatPreferences(settings: vscode.WorkspaceConfiguration): EditorForma
     indentStyle: settings.get("indentStyle", "spaces"),
     indentWidth: settings.get("indentWidth", 2),
     wrapMode: settings.get("wrapMode", "preserve"),
-    wrapColumns: settings.get("wrapColumns", 88),
-    alignTables: settings.get("alignTables", true),
+    layoutColumns: settings.get("layoutColumns", 88),
+    alignmentEnabled: settings.get("alignmentEnabled", true),
     addStructuralBreaks: settings.get("addStructuralBreaks", true),
     wrapComments: settings.get("wrapComments", false),
     normalizeBibtex: settings.get("normalizeBibtex", true),
@@ -82,9 +82,12 @@ class TiftInvocationError extends Error {
 
 async function errorOffset(stderr: string, filename: string, source: string, codec: Awaited<ReturnType<typeof bufferCodec>>): Promise<number | undefined> {
   const prefix = `${filename}: error: `;
-  for (const line of stderr.split(/\r?\n/)) {
+  const lines = stderr.split(/\r?\n/);
+  for (const [index, line] of lines.entries()) {
+    const detail = lines[index + 1] ?? "";
+    const diagnostic = /^  line \d+, column \d+: /.test(detail) ? detail : line;
     const match = line.startsWith(prefix)
-      ? / \[bytes (\d+)\.\.\d+\]$/.exec(line)
+      ? / \[bytes (\d+)\.\.\d+\]$/.exec(diagnostic)
       : /^error: stdin: invalid UTF-8 at byte (\d+);/.exec(line);
     if (!match) continue;
     const offset = Number(match[1]);

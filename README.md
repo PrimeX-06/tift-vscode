@@ -2,7 +2,7 @@
 
 [![VS Code Marketplace](https://img.shields.io/badge/VS%20Code-Marketplace-007ACC)](https://marketplace.visualstudio.com/items?itemName=PrimeX-06.tift-vscode)
 
-Native LaTeX and BibTeX formatting powered by [tift](https://github.com/PrimeX-06/tift). Version 0.1.8 bundles tift 0.5.0 for Windows x64, Linux x64 (glibc), macOS Intel, and Apple Silicon. It requires VS Code 1.110 or later and works alongside LaTeX Workshop.
+Native LaTeX and BibTeX formatting powered by [tift](https://github.com/PrimeX-06/tift). Version 0.2.0 bundles tift 0.6.0 for Windows x64, Linux x64 (glibc), macOS Intel, and Apple Silicon. It requires VS Code 1.110 or later and works alongside LaTeX Workshop.
 
 [tift CLI and source](https://github.com/PrimeX-06/tift) · [Online playground](https://primex-06.github.io/tift/#playground) · [Configuration guide](https://github.com/PrimeX-06/tift/wiki/Configuration)
 
@@ -14,6 +14,10 @@ Use **Format Selection** to format selected lines in the context of the whole do
 
 Named files use their real path for filename overrides and `% !TEX root` resolution. Project `tift.toml` discovery stops at the opened workspace folder or repository boundary. Untitled LaTeX and BibTeX buffers use a `.tex` or `.bib` identity in the single open folder; in a multi-root window, save the buffer under its intended folder to apply project rules. Other project files and configuration are read from disk. The extension requires a trusted desktop workspace.
 
+## Upgrading from 0.1.8
+
+Rename `tift.format.wrapColumns` to `tift.format.layoutColumns` and `tift.format.alignTables` to `tift.format.alignmentEnabled` in user and workspace settings. In `tift.toml`, move `wrap.columns` to `layout.columns` and review the [0.6.0 migration guide](https://github.com/PrimeX-06/tift/blob/v0.6.0/CHANGELOG.md#breaking-configuration-changes) for other renamed keys. If you use tift from `PATH` or `tift.executablePath`, update it to 0.6.0.
+
 ## Settings
 
 | Setting | Default | Purpose |
@@ -23,8 +27,9 @@ Named files use their real path for filename overrides and `% !TEX root` resolut
 | `tift.trace` | `false` | Pass `--trace` and record formatting stages in the Tift output channel. |
 | `tift.jumpToError` | `false` | Move the cursor to the first formatting error with a reported position in the active document. |
 | `tift.format.indentStyle`, `tift.format.indentWidth` | `spaces`, `2` | Fallback indentation preferences. |
-| `tift.format.wrapMode`, `tift.format.wrapColumns` | `preserve`, `88` | Fallback prose line wrapping preferences. |
-| `tift.format.alignTables` | `true` | Fallback table and aligned-equation alignment. |
+| `tift.format.wrapMode` | `preserve` | Prose wrapping mode (`wrap.mode`). |
+| `tift.format.layoutColumns` | `88` | Target width (`layout.columns`). Override it per domain with `math.columns`, `tikz.columns` or `bibtex.columns`. |
+| `tift.format.alignmentEnabled` | `true` | All TeX column alignment (`alignment.enabled`). BibTeX field alignment has its own switch. |
 | `tift.format.addStructuralBreaks`, `tift.format.wrapComments` | `true`, `false` | Fallback structural breaks and comment wrapping. |
 | `tift.format.normalizeBibtex`, `tift.format.bibtexNameCase` | `true`, `preserve` | Fallback BibTeX field layout and name casing. |
 | `tift.format.normalizeMathSpacing` | `true` | Fallback formula whitespace normalization. |

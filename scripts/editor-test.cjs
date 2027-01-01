@@ -18,12 +18,14 @@ async function main() {
     }));
     const globalConfig = path.join(temporary, 'global-config');
     await fs.mkdir(globalConfig);
-    await fs.writeFile(path.join(globalConfig, 'tift.toml'), '[indent]\nwidth = 2\n[wrap]\ncolumns = 64\n');
+    await fs.writeFile(path.join(globalConfig, 'tift.toml'), '[indent]\nwidth = 2\n[layout]\ncolumns = 64\n[math]\ncolumns = 100\n');
     const workspace = path.join(temporary, 'projects.code-workspace');
     await fs.writeFile(workspace, JSON.stringify({ folders: folders.map(name => ({ path: name })), settings: {
       '[latex]': { 'editor.defaultFormatter': 'PrimeX-06.tift-vscode', 'editor.formatOnSave': true, 'editor.formatOnSaveMode': 'file' },
       '[plaintext]': { 'files.trimTrailingWhitespace': true },
       'tift.format.wrapComments': true,
+      'tift.format.layoutColumns': 96,
+      'tift.format.alignmentEnabled': false,
       'files.autoSave': 'off', 'editor.tabSize': 8,
     } }));
     await runTests({

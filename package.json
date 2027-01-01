@@ -2,7 +2,7 @@
   "name": "tift-vscode",
   "displayName": "tift",
   "description": "Native LaTeX, BibTeX, and TeX source formatting powered by tift.",
-  "version": "0.1.8",
+  "version": "0.2.0",
   "publisher": "PrimeX-06",
   "license": "MIT",
   "icon": "resources/tift-icon.png",
@@ -115,7 +115,7 @@
         "tift.format.indentWidth": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 16,
+          "maximum": 256,
           "default": 2,
           "scope": "resource",
           "markdownDescription": "Fallback spaces per indentation level. A project or global `tift.toml` value takes precedence."
@@ -133,19 +133,19 @@
           "scope": "resource",
           "markdownDescription": "Fallback prose line-break mode. A project or global `tift.toml` value takes precedence."
         },
-        "tift.format.wrapColumns": {
+        "tift.format.layoutColumns": {
           "type": "integer",
-          "minimum": 40,
-          "maximum": 160,
+          "minimum": 1,
+          "maximum": 1000000,
           "default": 88,
           "scope": "resource",
-          "markdownDescription": "Fallback prose line width. A project or global `tift.toml` value takes precedence."
+          "markdownDescription": "Fallback target width for `layout.columns`. Math, TikZ and BibTeX can set their own widths in `tift.toml`."
         },
-        "tift.format.alignTables": {
+        "tift.format.alignmentEnabled": {
           "type": "boolean",
           "default": true,
           "scope": "resource",
-          "markdownDescription": "Fallback table and aligned-math alignment preference. A project or global `tift.toml` value takes precedence."
+          "markdownDescription": "Fallback for `alignment.enabled`. Controls all TeX column alignment, including tables, math, declarations, lists, comments and TikZ. BibTeX field alignment is independent."
         },
         "tift.format.addStructuralBreaks": {
           "type": "boolean",
@@ -196,7 +196,7 @@
       }
     }
   },
-  "tiftRuntimeVersion": "0.5.0",
+  "tiftRuntimeVersion": "0.6.0",
   "scripts": {
     "compile": "tsc -p . && npm run bundle:extension",
     "bundle:extension": "esbuild src/extension.ts --bundle --platform=node --target=node22 --format=cjs --external:vscode --outfile=dist/extension.js",
